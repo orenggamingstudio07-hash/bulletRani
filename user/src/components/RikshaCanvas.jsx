@@ -145,12 +145,6 @@ export default function RikshaCanvas({
           baseSpeed = 0.4;
         }
 
-        // Parallax update (All background layers move to the LEFT)
-        roadOffsetRef.current = (roadOffsetRef.current + baseSpeed) % 100000;
-        midgroundOffsetRef.current = (midgroundOffsetRef.current + baseSpeed * 0.45) % 100000;
-        farOffsetRef.current = (farOffsetRef.current + baseSpeed * 0.15) % 100000;
-        skyOffsetRef.current = (skyOffsetRef.current + baseSpeed * 0.05) % 100000;
-
         // Frame delta time (real time)
         const now = performance.now();
         if (!lastFrameTimeRef.current) lastFrameTimeRef.current = now;
@@ -158,7 +152,6 @@ export default function RikshaCanvas({
         lastFrameTimeRef.current = now;
         const dtScale = dt * 60;
 
-        // Smooth, subtle road cruise feel (no jittery shaking)
         // Parallax update (All background layers move to the LEFT at frame-rate-normalized speed)
         roadOffsetRef.current = (roadOffsetRef.current + baseSpeed * dtScale) % 100000;
         midgroundOffsetRef.current = (midgroundOffsetRef.current + baseSpeed * dtScale * 0.45) % 100000;
@@ -184,9 +177,6 @@ export default function RikshaCanvas({
           dayPhaseRef.current = (dayPhaseRef.current + dt / 40) % 1;
         }
         const dayCycle = getDayCycleFromPhase(dayPhaseRef.current);
-
-        // Scale scene for small/mobile canvases so bike, buildings & clouds don't dominate
-        const sceneScale = Math.max(0.42, Math.min(1, Math.min(height / 420, width / 780)));
 
         // --- 2. SKY & CLOUDS ---
         drawModernSky(ctx, width, height, skyOffsetRef.current, dayCycle, sceneScale);
@@ -271,14 +261,10 @@ export default function RikshaCanvas({
         // Streetlights along the curb (glow on road, poles in front of asphalt)
         drawStreetlights(ctx, width, roadTop, curbH, roadHeight, dayCycle, midgroundOffsetRef.current, sceneScale);
 
-        // --- 6. VEHICLE (keep left like reference) ---
-        let vehicleX = Math.max(70 * sceneScale, width * 0.14);
         // --- 6. VEHICLE (smooth forward launch + cruising motion) ---
         const baseVehicleX = Math.max(70 * sceneScale, width * 0.14);
         let targetVehicleX = baseVehicleX + Math.sin(now * 0.0016) * 3.5 * sceneScale;
         if (state === 'FLYING') {
-          const progress = Math.min(1, Math.log(multiplier) / Math.log(25));
-          vehicleX = Math.max(70 * sceneScale, width * 0.14) + (width * 0.28) * progress;
           const launchCurve = 1 - Math.exp(-Math.max(0, multiplier - 1) * 0.85);
           const logCurve = Math.min(1, Math.log(Math.max(1, multiplier)) / Math.log(25));
           const progress = Math.min(1, 0.55 * launchCurve + 0.45 * logCurve);
@@ -1505,7 +1491,6 @@ export default function RikshaCanvas({
   const drawRoyalEnfield = (ctx, bx, by, currentMult, state, mult, sceneScale = 1) => {
     const img = bikeImgRef.current;
     const isFlying = state === 'FLYING';
-    const bAngle = isFlying ? -Math.min(0.06, (mult - 1) * 0.015) : 0;
     // Keep both tires planted firmly on asphalt (no front-wheel lift into mid-air)
     const bAngle = 0;
 
@@ -1525,21 +1510,7 @@ export default function RikshaCanvas({
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
-      // Grounded contact shadow on asphalt (aligned to bottom of tires at 0.845 * ih)
-      ctx.save();
-      ctx.translate(bx, by);
-      ctx.beginPath();
-      ctx.ellipse(0, bikeHeight * 0.12, bikeWidth * 0.36, Math.max(4, 6 * sceneScale), 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(bx, by - bikeHeight * 0.22);
-      ctx.rotate(bAngle);
-
       const speedFactor = isFlying ? Math.min(1, Math.log(Math.max(1.05, mult)) / Math.log(12)) : 0;
-      const wheelSpin = roadOffsetRef.current * 0.055;
       const wheelSpin = wheelAngleRef.current;
       const scaleX = bikeWidth / iw;
       const scaleY = bikeHeight / ih;
@@ -1548,12 +1519,6 @@ export default function RikshaCanvas({
 
       const wheels = [
         {
-          // Rear wheel: center ~(189, 297) in 675x450
-          srcX: 189,
-          srcY: 297,
-          srcRimR: 46,
-          exhaustCutY: -bikeHeight / 2 + 313 * scaleY,
-          occluder: { x1: 163, y1: 250, x2: 173, y2: 313, halfW: 8 }
           // Rear wheel: calibrated center (184, 298) inside chrome rim (r=50)
           srcX: 184,
           srcY: 298,
@@ -1566,12 +1531,6 @@ export default function RikshaCanvas({
           occluder: { x1: 164, y1: 246, x2: 180, y2: 312, halfW: 8 }
         },
         {
-          // Front wheel: center ~(520.5, 294.5) in 675x450
-          srcX: 520.5,
-          srcY: 294.5,
-          srcRimR: 49,
-          exhaustCutY: null,
-          occluder: { x1: 503, y1: 245, x2: 521, y2: 296, halfW: 9 }
           // Front wheel: calibrated center (520, 298) inside chrome rim (r=51)
           srcX: 520,
           srcY: 298,
@@ -1588,7 +1547,6 @@ export default function RikshaCanvas({
         destRimR: w.srcRimR * scaleX
       }));
 
-      // 1. Draw the original bike & rider sprite untouched (punching out only the inner wheel discs so spokes spin cleanly)
       // Anchored road shadow + heavy tire-contact patches directly at the rubber-to-asphalt line (no floating gap)
       ctx.save();
       ctx.translate(bx, by + tireGroundY);
@@ -1620,37 +1578,15 @@ export default function RikshaCanvas({
       ctx.drawImage(img, -bikeWidth / 2, -bikeHeight / 2, bikeWidth, bikeHeight);
       ctx.restore();
 
-      // 2. Spin only the wheels & restore stationary fork/shock/exhaust over them
-      wheels.forEach(({ srcX, srcY, srcRimR, destX, destY, destRimR, exhaustCutY, occluder }) => {
-        // 2a. Rotated spoked wheel from sprite
       // 2. Render clean concentric spinning spokes/rotor inside the rims & restore stationary hardware over them
       wheels.forEach(({ destX, destY, destRimR, isFront, exhaustBox, bodyMaskX, bodyMaskTop, bodyMaskBot, caliperBox, occluder }) => {
         // 2a. Concentric spinning wire spokes + rotor/hub + anti-alias motion sheen
         ctx.save();
-        if (exhaustCutY !== null) {
-          ctx.beginPath();
-          ctx.rect(-bikeWidth * 0.5, -bikeHeight * 0.5, bikeWidth, exhaustCutY + bikeHeight * 0.5);
-          ctx.clip();
-        }
         ctx.beginPath();
         ctx.arc(destX, destY, destRimR, 0, Math.PI * 2);
         ctx.clip();
-
         ctx.translate(destX, destY);
-        ctx.rotate(wheelSpin);
-        ctx.drawImage(
-          img,
-          srcX - srcRimR, srcY - srcRimR, srcRimR * 2, srcRimR * 2,
-          -destRimR, -destRimR, destRimR * 2, destRimR * 2
-        );
 
-        // Subtle high-speed radial sheen when flying
-        if (isFlying && speedFactor > 0.05) {
-          const sheenGrad = ctx.createRadialGradient(0, 0, destRimR * 0.25, 0, 0, destRimR);
-          sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-          sheenGrad.addColorStop(0.65, `rgba(226, 232, 240, ${0.14 * speedFactor})`);
-          sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = sheenGrad;
         // Subtle dark depth backing behind spokes matching shaded wheel well
         ctx.fillStyle = 'rgba(8, 12, 18, 0.34)';
         ctx.beginPath();
@@ -1730,17 +1666,13 @@ export default function RikshaCanvas({
         ctx.restore();
         ctx.restore();
 
-        // 2b. Restore stationary exhaust overlap below exhaustCutY
-        if (exhaustCutY !== null) {
         // 2b. Restore stationary rear hardware (chrome exhaust muffler + swingarm/sidecover) from original sprite
         if (exhaustBox) {
           ctx.save();
           ctx.beginPath();
-          ctx.arc(destX, destY, destRimR, 0, Math.PI * 2);
           ctx.arc(destX, destY, destRimR + 1, 0, Math.PI * 2);
           ctx.clip();
           ctx.beginPath();
-          ctx.rect(-bikeWidth * 0.5, exhaustCutY, bikeWidth, (bikeHeight * 0.5) - exhaustCutY);
           ctx.rect(
             -bikeWidth / 2 + exhaustBox.x * scaleX,
             -bikeHeight / 2 + exhaustBox.y * scaleY,
@@ -1768,7 +1700,6 @@ export default function RikshaCanvas({
           ctx.restore();
         }
 
-        // 2c. Restore stationary fork leg (front) or rear shock (rear) over the spinning spokes
         // 2c. Restore stationary front brake caliper from original sprite
         if (caliperBox) {
           ctx.save();
@@ -1809,20 +1740,15 @@ export default function RikshaCanvas({
         ctx.drawImage(img, -bikeWidth / 2, -bikeHeight / 2, bikeWidth, bikeHeight);
         ctx.restore();
 
-        // 2d. Tire-contact road dust when flying
         // 2e. Tire-contact road dust directly at asphalt contact point when flying
         if (isFlying) {
           ctx.save();
-          const kickLen = (14 + speedFactor * 22) * sceneScale;
-          const gy = destY + destRimR * 1.48;
           const kickLen = (16 + speedFactor * 24) * sceneScale;
           const gy = bikeHeight * 0.331; // matches tireGroundY relative to (by - 0.22 * bikeHeight)
           const kickGrad = ctx.createLinearGradient(destX, gy, destX - kickLen, gy);
-          kickGrad.addColorStop(0, `rgba(203, 213, 225, ${0.14 + speedFactor * 0.12})`);
           kickGrad.addColorStop(0, `rgba(203, 213, 225, ${0.18 + speedFactor * 0.14})`);
           kickGrad.addColorStop(1, 'rgba(203, 213, 225, 0)');
           ctx.strokeStyle = kickGrad;
-          ctx.lineWidth = Math.max(1.2, 2 * sceneScale);
           ctx.lineWidth = Math.max(1.4, 2.2 * sceneScale);
           ctx.lineCap = 'round';
           ctx.beginPath();

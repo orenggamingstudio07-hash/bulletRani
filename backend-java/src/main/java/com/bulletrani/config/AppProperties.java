@@ -14,6 +14,7 @@ public class AppProperties {
   private final Provider provider = new Provider();
   private final Operations operations = new Operations();
   private final Mongodb mongodb = new Mongodb();
+  private final Redis redis = new Redis();
 
   public String getJwtSecret() { return jwtSecret; }
   public void setJwtSecret(String jwtSecret) { this.jwtSecret = jwtSecret; }
@@ -28,6 +29,44 @@ public class AppProperties {
   public Provider getProvider() { return provider; }
   public Operations getOperations() { return operations; }
   public Mongodb getMongodb() { return mongodb; }
+  public Redis getRedis() { return redis; }
+
+  public static class Redis {
+    private boolean enabled = false;
+    private String url = "";
+    private String host = "localhost";
+    private int port = 6379;
+    private String username = "";
+    private String password = "";
+    private boolean ssl = false;
+    private int database = 0;
+    private long timeoutMs = 2000;
+    private long userTtlSeconds = 300;
+    private long sessionTtlSeconds = 86400;
+
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public String getUrl() { return url; }
+    public void setUrl(String url) { this.url = url; }
+    public String getHost() { return host; }
+    public void setHost(String host) { this.host = host; }
+    public int getPort() { return port; }
+    public void setPort(int port) { this.port = port; }
+    public String getUsername() { return username; }
+    public void setUsername(String username) { this.username = username; }
+    public String getPassword() { return password; }
+    public void setPassword(String password) { this.password = password; }
+    public boolean isSsl() { return ssl; }
+    public void setSsl(boolean ssl) { this.ssl = ssl; }
+    public int getDatabase() { return database; }
+    public void setDatabase(int database) { this.database = database; }
+    public long getTimeoutMs() { return timeoutMs; }
+    public void setTimeoutMs(long timeoutMs) { this.timeoutMs = Math.max(250, timeoutMs); }
+    public long getUserTtlSeconds() { return userTtlSeconds; }
+    public void setUserTtlSeconds(long userTtlSeconds) { this.userTtlSeconds = Math.max(10, userTtlSeconds); }
+    public long getSessionTtlSeconds() { return sessionTtlSeconds; }
+    public void setSessionTtlSeconds(long sessionTtlSeconds) { this.sessionTtlSeconds = Math.max(60, sessionTtlSeconds); }
+  }
 
   public static class Mongodb {
     private String uri = "";

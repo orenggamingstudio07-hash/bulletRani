@@ -1,5 +1,7 @@
 package com.bulletrani.security;
 
+import com.bulletrani.cache.UserRedisService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Iterator;
@@ -7,7 +9,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Simple in-memory login/register throttle + temporary lockout per IP.
+ * Login/register throttle + temporary lockout per IP.
+ * Uses Redis when enabled so lockouts survive restarts and share across nodes; falls back to memory otherwise.
  */
 @Component
 public class AuthRateLimiter {
@@ -22,10 +25,24 @@ public class AuthRateLimiter {
   }
 
   private final Map<String, Bucket> byIp = new ConcurrentHashMap<>();
+  private final UserRedisService redis;
+
+  public AuthRateLimiter() {
+    this(null);
+  }
+
+  @Autowired
+  public AuthRateLimiter(@Autowired(required = false) UserRedisService redis) {
+    this.redis = redis;
+  }
 
   public synchronized String check(String ip) {
-    prune();
     String key = normalize(ip);
+    if (redis != null && redis.isEnabled()) {
+      String msg = redis.checkAuthLockout(key);
+      if (msg != null) return msg;
+    }
+    prune();
     Bucket b = byIp.computeIfAbsent(key, k -> new Bucket());
     long now = System.currentTimeMillis();
     if (b.lockedUntil > now) {
@@ -41,6 +58,9 @@ public class AuthRateLimiter {
 
   public synchronized void recordFailure(String ip) {
     String key = normalize(ip);
+    if (redis != null && redis.isEnabled() && redis.recordAuthFailure(key, MAX_ATTEMPTS, WINDOW_MS, LOCKOUT_MS)) {
+      return;
+    }
     Bucket b = byIp.computeIfAbsent(key, k -> new Bucket());
     long now = System.currentTimeMillis();
     if (now - b.windowStart > WINDOW_MS) {
@@ -56,7 +76,11 @@ public class AuthRateLimiter {
   }
 
   public synchronized void recordSuccess(String ip) {
-    byIp.remove(normalize(ip));
+    String key = normalize(ip);
+    if (redis != null && redis.isEnabled()) {
+      redis.clearAuthRateLimit(key);
+    }
+    byIp.remove(key);
   }
 
   private void prune() {

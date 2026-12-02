@@ -6,8 +6,13 @@ import io.github.cdimascio.dotenv.Dotenv;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
 
-@SpringBootApplication
+@SpringBootApplication(exclude = {
+    DataRedisAutoConfiguration.class,
+    DataRedisRepositoriesAutoConfiguration.class
+})
 @EnableConfigurationProperties(AppProperties.class)
 public class BulletRaniBackendApplication {
   public static void main(String[] args) {

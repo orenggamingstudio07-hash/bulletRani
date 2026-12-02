@@ -1,5 +1,6 @@
 package com.bulletrani.operations;
 
+import com.bulletrani.cache.UserRedisService;
 import com.bulletrani.config.AppProperties;
 import com.bulletrani.security.JwtService;
 import com.bulletrani.store.DataStore;
@@ -53,24 +54,32 @@ public class OperationsLaunchService {
   private final JwtService jwt;
   private final HttpTransport transport;
   private final long retryBaseDelayMs;
+  private final UserRedisService redis;
   private final ConcurrentLinkedDeque<Map<String, Object>> recentLaunches = new ConcurrentLinkedDeque<>();
   private final Map<String, Map<String, Object>> activeSessions = new ConcurrentHashMap<>();
 
   @Autowired
-  public OperationsLaunchService(AppProperties props, DataStore db, JwtService jwt) {
-    this(props, db, jwt, defaultTransport(), 250L);
+  public OperationsLaunchService(AppProperties props, DataStore db, JwtService jwt,
+                                 @Autowired(required = false) UserRedisService redis) {
+    this(props, db, jwt, defaultTransport(), 250L, redis);
   }
 
   OperationsLaunchService(AppProperties props, DataStore db, JwtService jwt, HttpTransport transport) {
-    this(props, db, jwt, transport, 0L);
+    this(props, db, jwt, transport, 0L, null);
   }
 
   OperationsLaunchService(AppProperties props, DataStore db, JwtService jwt, HttpTransport transport, long retryBaseDelayMs) {
+    this(props, db, jwt, transport, retryBaseDelayMs, null);
+  }
+
+  OperationsLaunchService(AppProperties props, DataStore db, JwtService jwt, HttpTransport transport,
+                          long retryBaseDelayMs, UserRedisService redis) {
     this.props = props;
     this.db = db;
     this.jwt = jwt;
     this.transport = transport;
     this.retryBaseDelayMs = retryBaseDelayMs;
+    this.redis = redis;
   }
 
   private static HttpTransport defaultTransport() {
@@ -371,9 +380,10 @@ public class OperationsLaunchService {
     res.put("tranId", tranId);
     res.put("roundId", roundId);
     if (Boolean.TRUE.equals(res.get("success")) && res.get("balance") != null && hasToken) {
-      Map<String, Object> cached = activeSessions.get(token.trim());
+      Map<String, Object> cached = getSessionByToken(token);
       if (cached != null) {
         cached.put("balance", res.get("balance"));
+        if (redis != null) redis.saveOpsSession(token, cached);
       }
     }
     return res;
@@ -595,6 +605,7 @@ public class OperationsLaunchService {
       stored.put("balance", initialBalance);
       stored.put("bootedAt", Instant.now().toString());
       activeSessions.put(token, stored);
+      if (redis != null) redis.saveOpsSession(token, stored);
 
       Map<String, Object> logRow = new LinkedHashMap<>();
       logRow.put("tokenMasked", maskKey(token));
@@ -636,7 +647,21 @@ public class OperationsLaunchService {
   }
 
   public Map<String, Object> getSessionByToken(String token) {
-    return hasText(token) ? activeSessions.get(token.trim()) : null;
+    if (!hasText(token)) return null;
+    String key = token.trim();
+    Map<String, Object> local = activeSessions.get(key);
+    if (local != null) return local;
+    if (redis != null) {
+      Map<String, Object> fromRedis = redis.getOpsSession(key);
+      if (fromRedis != null) {
+        if (activeSessions.size() >= MAX_ACTIVE_SESSIONS) {
+          activeSessions.clear();
+        }
+        activeSessions.put(key, fromRedis);
+        return fromRedis;
+      }
+    }
+    return null;
   }
 
   public static String newTranId(String gid, String roundId, int panelId, String kind) {

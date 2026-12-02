@@ -57,10 +57,17 @@ Client launches with `?sessionToken=...` and uses `@gamotech/game-sdk-client` fo
 Persists to **MongoDB** (`MONGODB_URI` + `MONGODB_DATABASE` in `.env`).
 The legacy `backend/data/store.json` file is no longer written.
 
+Optional **Redis** for users (`REDIS_ENABLED=true` or `REDIS_URL=...` in `.env`):
+- Caches user profiles & login lookups (`bulletrani:user:id:*`, `bulletrani:user:login:*`)
+- Stores Operations user sessions (`bulletrani:user:ops_session:*`)
+- Stores per-IP auth rate-limit/lockout buckets (`bulletrani:user:auth_rl:*`, `bulletrani:user:auth_lock:*`)
+- Falls back cleanly to MongoDB / in-memory if disabled or unavailable.
+
 Admin login: `admin` / value of `ADMIN_PASSWORD` in `.env` (required; no weak default).
 
 ## Stack
 - Spring Boot 4 (Web MVC)
+- Spring Data Redis (Lettuce)
 - netty-socketio
 - `in.oreng:game-sdk` (Provider wallet)
 - JJWT

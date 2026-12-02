@@ -1,8 +1,10 @@
 package com.bulletrani.store;
 
+import com.bulletrani.cache.UserRedisService;
 import com.bulletrani.config.AppProperties;
 import com.bulletrani.store.Models.*;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -22,11 +24,18 @@ import java.util.stream.Collectors;
 @Component
 public class DataStore {
   private final MongoTemplate mongo;
+  private final UserRedisService redis;
   private final BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(10);
   private final String databaseName;
 
   public DataStore(MongoTemplate mongo, AppProperties props) {
+    this(mongo, props, null);
+  }
+
+  @Autowired
+  public DataStore(MongoTemplate mongo, AppProperties props, @Autowired(required = false) UserRedisService redis) {
     this.mongo = mongo;
+    this.redis = redis;
     this.databaseName = props.getMongodb().getDatabase() == null || props.getMongodb().getDatabase().isBlank()
         ? "bullet_rani"
         : props.getMongodb().getDatabase();
@@ -127,23 +136,37 @@ public class DataStore {
     existing.role = "admin";
     existing.isBanned = 0;
     existing.passwordHash = bcrypt.encode(password);
-    mongo.save(existing);
+    User savedAdmin = mongo.save(existing);
+    if (redis != null) redis.cacheUser(savedAdmin);
   }
 
   public BCryptPasswordEncoder bcrypt() { return bcrypt; }
 
   public synchronized User findByLogin(String login) {
+    if (login == null || login.isBlank()) return null;
+    if (redis != null) {
+      User cached = redis.getUserByLogin(login);
+      if (cached != null) return cached;
+    }
     String q = login.trim();
-    return mongo.findOne(
+    User user = mongo.findOne(
         Query.query(new Criteria().orOperator(
             Criteria.where("username").regex("^" + java.util.regex.Pattern.quote(q) + "$", "i"),
             Criteria.where("email").regex("^" + java.util.regex.Pattern.quote(q.toLowerCase(Locale.ROOT)) + "$", "i")
         )),
         User.class);
+    if (user != null && redis != null) redis.cacheUser(user);
+    return user;
   }
 
   public synchronized User findById(long id) {
-    return mongo.findById(id, User.class);
+    if (redis != null) {
+      User cached = redis.getUserById(id);
+      if (cached != null) return cached;
+    }
+    User user = mongo.findById(id, User.class);
+    if (user != null && redis != null) redis.cacheUser(user);
+    return user;
   }
 
   public synchronized boolean existsUsernameOrEmail(String username, String email) {
@@ -177,6 +200,7 @@ public class DataStore {
     String email = ("ops." + safePartner + "." + safeIdentity + "@ops.bulletrani.local").toLowerCase(Locale.ROOT);
     User existing = mongo.findOne(Query.query(Criteria.where("email").is(email)), User.class);
     if (existing != null) {
+      if (redis != null) redis.cacheUser(existing);
       return existing;
     }
 
@@ -205,14 +229,18 @@ public class DataStore {
     u.role = role;
     u.isBanned = 0;
     u.createdAt = Instant.now().toString();
-    return mongo.save(u);
+    User saved = mongo.save(u);
+    if (redis != null) redis.cacheUser(saved);
+    return saved;
   }
 
   public synchronized void updateBalance(long userId, double balance) {
+    double rounded = round2(balance);
     mongo.updateFirst(
         Query.query(Criteria.where("_id").is(userId)),
-        Update.update("balance", round2(balance)),
+        Update.update("balance", rounded),
         User.class);
+    if (redis != null) redis.updateCachedBalance(userId, rounded);
   }
 
   public synchronized void setBanned(long userId, int banned) {
@@ -220,6 +248,7 @@ public class DataStore {
         Query.query(Criteria.where("_id").is(userId)),
         Update.update("is_banned", banned),
         User.class);
+    if (redis != null) redis.evictUser(userId);
   }
 
   public synchronized void setRole(long userId, String role) {
@@ -227,6 +256,7 @@ public class DataStore {
         Query.query(Criteria.where("_id").is(userId)),
         Update.update("role", role),
         User.class);
+    if (redis != null) redis.evictUser(userId);
   }
 
   public synchronized void setPassword(long userId, String raw) {
@@ -234,6 +264,7 @@ public class DataStore {
         Query.query(Criteria.where("_id").is(userId)),
         Update.update("password_hash", bcrypt.encode(raw)),
         User.class);
+    if (redis != null) redis.evictUser(userId);
   }
 
   public synchronized List<User> listUsers() {

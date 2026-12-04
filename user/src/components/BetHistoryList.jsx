@@ -38,17 +38,49 @@ function formatBetTime(iso) {
   });
 }
 
+async function copyToClipboard(text) {
+  const str = String(text ?? '');
+  if (!str) return false;
+
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch {
+      // Fall back to execCommand below (HTTP / iframe / permission-restricted contexts)
+    }
+  }
+
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, str.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch {
+    return false;
+  }
+}
+
 function CopyButton({ value, label }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async (e) => {
+    e.preventDefault();
     e.stopPropagation();
-    try {
-      await navigator.clipboard?.writeText(value);
+    const ok = await copyToClipboard(value);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
-    } catch {
-      // Ignore clipboard errors in restricted contexts
     }
   };
 
@@ -56,7 +88,7 @@ function CopyButton({ value, label }) {
     <button
       type="button"
       onClick={handleCopy}
-      title={`Copy ${label}`}
+      title={copied ? 'Copied!' : `Copy ${label}`}
       aria-label={`Copy ${label}`}
       className="inline-flex items-center justify-center w-5 h-5 rounded bg-[#32241f] hover:bg-[#46312a] text-amber-400 transition-colors cursor-pointer shrink-0"
     >

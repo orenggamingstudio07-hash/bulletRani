@@ -587,11 +587,6 @@ export default function App() {
           Provider
         </div>
       )}
-      {operationsSession && (
-        <div className="absolute top-2 right-2 z-50 text-[10px] uppercase tracking-widest text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-0.5 pointer-events-none">
-          {operationsSession.partnerCode || 'OPS'} · {operationsSession.gameCode || 'BULLETRANI'}
-        </div>
-      )}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-white/[0.03] to-transparent z-0" />
 
       <TopGunHeader

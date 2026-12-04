@@ -1,4 +1,5 @@
 import React from 'react';
+import { History } from 'lucide-react';
 import {
   IconPlane,
   IconWallet,
@@ -50,6 +51,8 @@ export default function RikshaMenuModal({
   onToggleSound,
   onToggleMusic,
   onOpenWallet,
+  onOpenBetHistory,
+  betHistoryCount = 0,
   onOpenHowToPlay,
   onOpenAuth,
   onLogout,
@@ -103,6 +106,21 @@ export default function RikshaMenuModal({
             </div>
             <span className="font-mono text-emerald-400 font-bold">{formatMoney(user?.balance ?? 0, currency, lang)}</span>
           </button>
+
+          {/* Bet History */}
+          {onOpenBetHistory && (
+            <button
+              type="button"
+              onClick={() => { onClose(); onOpenBetHistory(); }}
+              className="w-full flex items-center justify-between p-3 rounded-xl bg-black/40 hover:bg-white/5 border border-white/5 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <History className="w-4 h-4 text-amber-400" />
+                <span className="font-semibold text-gray-200">Bet History</span>
+              </div>
+              <span className="font-mono text-xs text-gray-400">{betHistoryCount} rounds</span>
+            </button>
+          )}
 
           {/* How to Play */}
           <button

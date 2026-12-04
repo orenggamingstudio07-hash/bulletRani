@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import TopGunHeader from './components/TopGunHeader';
 import RikshaCanvas from './components/RikshaCanvas';
@@ -7,6 +7,7 @@ import TopGunPlayersList from './components/TopGunPlayersList';
 import Top20Modal from './components/Top20Modal';
 import RikshaMenuModal from './components/RikshaMenuModal';
 import WalletModal from './components/WalletModal';
+import BetHistoryModal from './components/BetHistoryModal';
 import HowToPlayModal from './components/HowToPlayModal';
 import AuthModal from './components/AuthModal';
 import { sound } from './soundEngine';
@@ -61,6 +62,7 @@ export default function App() {
   const [countdownProgress, setCountdownProgress] = useState(1);
   const [recentHistory, setRecentHistory] = useState(() => readCachedHistory());
   const [allBets, setAllBets] = useState([]);
+  const [myBets, setMyBets] = useState([]);
   const [topWins, setTopWins] = useState(() => readCachedLeaderboard() || []);
 
   // Active bets per panel (key: panelId -> bet object)
@@ -70,6 +72,7 @@ export default function App() {
   const [showTop20, setShowTop20] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
+  const [showBetHistory, setShowBetHistory] = useState(false);
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -239,6 +242,29 @@ export default function App() {
     setActiveBets({});
   };
 
+  const fetchMyBets = useCallback(async () => {
+    if (!token) {
+      setMyBets([]);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/game/my-bets`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.bets)) {
+        setMyBets(data.bets);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchMyBets();
+  }, [fetchMyBets]);
+
   // Socket Connection & Real-time Event Handlers (JWT via query — server binds userId)
   useEffect(() => {
     const s = io(SOCKET_SERVER, {
@@ -304,6 +330,7 @@ export default function App() {
 
       if (user && data.userId === user.id) {
         sound.playCashout();
+        fetchMyBets();
         setActiveBets(prev => {
           const next = { ...prev };
           for (const pid of [1, 2]) {
@@ -354,6 +381,7 @@ export default function App() {
         }
         return next;
       });
+      fetchMyBets();
     });
 
     s.on('round:new_bet', (data) => {
@@ -632,15 +660,29 @@ export default function App() {
           </div>
 
           {/* Players under bets on mobile — compact so stage + bets stay in view */}
-          <div className="md:hidden w-full h-[min(240px,38vh)] shrink-0 pb-8">
-            <TopGunPlayersList allBets={allBets} currentUserId={user?.id} />
+          <div className="md:hidden w-full h-[min(280px,42vh)] shrink-0 pb-8">
+            <TopGunPlayersList
+              allBets={allBets}
+              myBets={myBets}
+              currentUserId={user?.id}
+              currency={activeCurrency}
+              lang={activeLang}
+              onRefreshMyBets={fetchMyBets}
+            />
           </div>
         </div>
 
         {/* Players + stacked bet consoles sidebar on desktop */}
         <div className="hidden md:flex w-full md:w-80 lg:w-[340px] xl:w-[360px] flex-col gap-2 shrink-0 min-h-0 md:h-full">
           <div className="flex-1 min-h-0">
-            <TopGunPlayersList allBets={allBets} currentUserId={user?.id} />
+            <TopGunPlayersList
+              allBets={allBets}
+              myBets={myBets}
+              currentUserId={user?.id}
+              currency={activeCurrency}
+              lang={activeLang}
+              onRefreshMyBets={fetchMyBets}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5 shrink-0">
@@ -702,6 +744,11 @@ export default function App() {
             }
             setShowWallet(true);
           }}
+          onOpenBetHistory={() => {
+            fetchMyBets();
+            setShowBetHistory(true);
+          }}
+          betHistoryCount={myBets.length}
           onOpenHowToPlay={() => setShowHowToPlay(true)}
           onOpenAuth={() => setShowAuth(true)}
           onLogout={handleLogout}
@@ -715,6 +762,17 @@ export default function App() {
           token={token}
           onBalanceUpdated={(newBal) => setUser(prev => ({ ...prev, balance: newBal }))}
           onClose={() => setShowWallet(false)}
+        />
+      )}
+
+      {showBetHistory && (
+        <BetHistoryModal
+          bets={myBets}
+          currency={activeCurrency}
+          lang={activeLang}
+          isSignedIn={!!token || !!user?.id}
+          onRefresh={fetchMyBets}
+          onClose={() => setShowBetHistory(false)}
         />
       )}
 

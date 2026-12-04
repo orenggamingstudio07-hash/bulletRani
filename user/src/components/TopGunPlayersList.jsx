@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
+import BetHistoryList from './BetHistoryList';
 
-export default function TopGunPlayersList({ allBets, currentUserId }) {
+export default function TopGunPlayersList({
+  allBets,
+  myBets = [],
+  currentUserId,
+  currency = 'INR',
+  lang = 'en',
+  onRefreshMyBets
+}) {
   const [tab, setTab] = useState('all'); // all | my | top
 
   const defaultPlayers = [
@@ -31,9 +39,7 @@ export default function TopGunPlayersList({ allBets, currentUserId }) {
     : defaultPlayers;
 
   let displayList = mapped;
-  if (tab === 'my' && currentUserId) {
-    displayList = mapped.filter((p) => p.userId === currentUserId);
-  } else if (tab === 'top') {
+  if (tab === 'top') {
     displayList = [...mapped]
       .filter((p) => p.win)
       .sort((a, b) => (b.win || 0) - (a.win || 0));
@@ -44,7 +50,9 @@ export default function TopGunPlayersList({ allBets, currentUserId }) {
 
   const totalCount = tab === 'all'
     ? (allBets && allBets.length > 0 ? allBets.length : 928)
-    : displayList.length;
+    : tab === 'my'
+      ? myBets.length
+      : displayList.length;
 
   const tabLabel = tab === 'all' ? 'ALL BETS' : tab === 'my' ? 'MY BETS' : 'TOP';
 
@@ -72,7 +80,10 @@ export default function TopGunPlayersList({ allBets, currentUserId }) {
           ].map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                if (t.id === 'my' && onRefreshMyBets) onRefreshMyBets();
+              }}
               className={`flex-1 py-1 sm:py-1.5 rounded-full text-[10px] sm:text-[11px] font-semibold transition-all cursor-pointer ${
                 tab === t.id
                   ? 'bg-[#333333] text-white'
@@ -85,24 +96,33 @@ export default function TopGunPlayersList({ allBets, currentUserId }) {
         </div>
       </div>
 
-      <div className="px-2.5 sm:px-3 pt-1.5 sm:pt-2 pb-0.5 shrink-0 flex items-center justify-between gap-2">
+      <div className="px-2.5 sm:px-3 pt-1.5 sm:pt-2 pb-1 shrink-0 flex items-center justify-between gap-2">
         <div className="flex items-end gap-2">
           <div className="text-[9px] sm:text-[10px] font-bold text-gray-400 tracking-wider uppercase">{tabLabel}</div>
           <div className="text-base sm:text-lg font-black text-white leading-none">{totalCount}</div>
         </div>
       </div>
 
-      <div className="px-2.5 sm:px-3.5 py-1 sm:py-2 text-[9px] sm:text-[10px] font-medium text-gray-500 shrink-0">
-        <div className="grid grid-cols-12 w-full">
-          <span className="col-span-4 text-left">User</span>
-          <span className="col-span-3 text-center">Bet</span>
-          <span className="col-span-2 text-center">X</span>
-          <span className="col-span-3 text-right">Cash out</span>
+      {tab !== 'my' && (
+        <div className="px-2.5 sm:px-3.5 py-1 sm:py-2 text-[9px] sm:text-[10px] font-medium text-gray-500 shrink-0">
+          <div className="grid grid-cols-12 w-full">
+            <span className="col-span-4 text-left">User</span>
+            <span className="col-span-3 text-center">Bet</span>
+            <span className="col-span-2 text-center">X</span>
+            <span className="col-span-3 text-right">Cash out</span>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-1.5 sm:px-2.5 pb-2 space-y-1 scrollbar-thin">
-        {displayList.length === 0 ? (
+      <div className="flex-1 overflow-y-auto overscroll-contain px-1.5 sm:px-2.5 pb-2 space-y-1.5 scrollbar-thin">
+        {tab === 'my' ? (
+          <BetHistoryList
+            bets={myBets}
+            currency={currency}
+            lang={lang}
+            isSignedIn={!!currentUserId}
+          />
+        ) : displayList.length === 0 ? (
           <div className="text-center text-gray-500 text-xs py-6">No bets yet</div>
         ) : (
           displayList.map((p) => {
@@ -118,28 +138,30 @@ export default function TopGunPlayersList({ allBets, currentUserId }) {
                   <div
                     className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full ${avatarColors[(p.avatar || 1) - 1]} flex items-center justify-center shrink-0 text-[10px] font-bold text-white/80`}
                   >
-                    {p.name?.[0] || '?'}
+                    {p.name ? p.name[0].toUpperCase() : 'P'}
                   </div>
-                  <span className="truncate text-[11px] sm:text-[12px] font-medium text-gray-200">{p.name}</span>
+                  <span className="text-[11px] sm:text-xs font-medium text-gray-300 truncate">{p.name}</span>
                 </div>
 
-                <div className="col-span-3 text-center text-[11px] sm:text-[12px] font-semibold text-gray-200">
+                <div className="col-span-3 text-center text-[11px] sm:text-xs font-mono text-gray-200">
                   {formatAmt(p.bet)}
                 </div>
 
-                <div className="col-span-2 text-center text-[11px] sm:text-[12px] font-semibold">
+                <div className="col-span-2 text-center">
                   {p.mult ? (
-                    <span className="text-[#28a700]">{Number(p.mult).toFixed(2)}</span>
+                    <span className="text-[11px] sm:text-xs font-bold text-emerald-400">
+                      {p.mult.toFixed(2)}x
+                    </span>
                   ) : (
-                    <span className="text-gray-600"> </span>
+                    <span className="text-xs text-gray-600"></span>
                   )}
                 </div>
 
-                <div className="col-span-3 text-right text-[11px] sm:text-[12px] font-semibold">
+                <div className="col-span-3 text-right text-[11px] sm:text-xs font-mono font-bold">
                   {isWin ? (
-                    <span className="text-[#28a700]">{formatAmt(p.win)}</span>
+                    <span className="text-emerald-400">{formatAmt(p.win)}</span>
                   ) : (
-                    <span className="text-gray-600"> </span>
+                    <span className="text-gray-600"></span>
                   )}
                 </div>
               </div>
